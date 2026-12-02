@@ -57,6 +57,30 @@ Your Instagram account must be a **Professional (Business or Creator)** account 
 
 Videos post to Instagram as Reels.
 
+## Put it online with Google Cloud Run (free for personal use)
+
+Cloud Run's free tier (2 million requests a month) is far more than one person needs. Google asks for a card to
+turn on billing, but you won't be charged unless you go past the free limits.
+Running it online also makes the phone **Share to TikTok/YouTube** button work everywhere, because it needs HTTPS.
+
+1. Go to **console.cloud.google.com** and create a project. When asked, set up billing.
+   To be safe, add a **budget alert** of $1 (Billing → Budgets & alerts) so you hear about any charge.
+2. Open **Cloud Run** → **Deploy container** (or **Create service**) → choose
+   **Continuously deploy from a repository** → **Set up with Cloud Build**.
+3. Connect GitHub, pick **dannysr98/Social-Media**, branch `^main$`, and Build type **Dockerfile** (`/Dockerfile`).
+4. Settings:
+   - **Region:** `us-central1`, `us-east1` or `us-west1` (free-tier regions)
+   - **Authentication:** *Allow unauthenticated access*. The app's own password protects it (next step).
+   - **Billing:** *Request-based*. **Minimum instances:** `0`.
+   - Under **Container(s)**: port `8080`, memory `1 GiB`, request timeout `900` seconds
+     (Instagram can take a few minutes to process a video).
+5. Under **Variables & Secrets**, add your settings from `.env.local`, **including `APP_PASSWORD`**
+   (pick a strong one). Without it, anyone with the link could post to your accounts.
+6. Click **Create**. After a few minutes you get a link like `https://social-media-xxxx.run.app`.
+   Open it, enter any username plus your password, and bookmark it on your phone.
+
+Every push to `main` on GitHub redeploys the app automatically.
+
 ## Using it
 
 1. **Create:** choose **Video** or **Image**. For video, write one scene per line (and/or add your own photos),
@@ -73,7 +97,9 @@ Videos post to Instagram as Reels.
 - `lib/claude.ts`: caption writing
 - `lib/meta.ts`: Facebook & Instagram posting
 - `app/api/*`: server routes that keep your keys out of the browser
+- `middleware.ts`: password protection (`APP_PASSWORD`)
+- `Dockerfile`: container used by Google Cloud Run
 
 ## Safety
-There's no login, so run it on your own computer. Don't put it on a public website without adding
-authentication, because anyone could post to your Page.
+Set `APP_PASSWORD` whenever the app is reachable from the internet. Your browser then asks for it before showing
+anything (any username works). Leave it blank only when running on your own computer.
