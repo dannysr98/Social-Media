@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { makeSlideshow, canMakeVideo, type Aspect } from "@/lib/slideshow";
+import { chatPrompt, parsePastedCaptions } from "@/lib/captions";
 
 type MediaType = "image" | "video";
 type Platform = "instagram" | "facebook" | "tiktok" | "youtube";
@@ -9,7 +10,7 @@ type Caption = { platform: Platform; title: string; caption: string; hashtags: s
 type Config = {
   directPosting: { facebook: boolean; instagram: boolean };
   imageProvider: "cloudflare" | "pollinations";
-  captions: boolean;
+  captions: "gemini" | "claude" | null;
 };
 type Scene = { prompt: string; blob?: Blob; url?: string; status: string };
 
@@ -67,6 +68,9 @@ export default function Home() {
   const [platforms, setPlatforms] = useState<Platform[]>(["instagram", "facebook", "tiktok", "youtube"]);
   const [captions, setCaptions] = useState<Caption[]>([]);
   const [captionBusy, setCaptionBusy] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [promptCopied, setPromptCopied] = useState(false);
 
   // Step 3
   const [postStatus, setPostStatus] = useState<Partial<Record<Platform, string>>>({});
@@ -193,6 +197,30 @@ export default function Home() {
     }
   }
 
+  async function copyClaudePrompt() {
+    setError("");
+    const text = chatPrompt({ topic, tone, platforms, mediaType: media?.type ?? mediaType, mediaPrompt: prompt });
+    try {
+      await navigator.clipboard.writeText(text);
+      setPromptCopied(true);
+    } catch {
+      setError("Couldn't copy automatically. Your browser blocked the clipboard.");
+    }
+    setPasteOpen(true);
+  }
+
+  function usePastedCaptions() {
+    setError("");
+    try {
+      setCaptions(parsePastedCaptions(pasted).filter((c) => platforms.includes(c.platform)));
+      setPasted("");
+      setPasteOpen(false);
+      setPromptCopied(false);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   function updateCaption(i: number, patch: Partial<Caption>) {
     setCaptions((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   }
@@ -261,9 +289,6 @@ export default function Home() {
         <p className="muted">Make free AI images and videos, get captions for each platform, and share them everywhere.</p>
       </header>
 
-      {config && !config.captions && (
-        <div className="warn">Add your ANTHROPIC_API_KEY to <code>.env.local</code> to turn on caption writing.</div>
-      )}
       {error && <div className="error" role="alert">{error}</div>}
 
       <section className="card">
@@ -387,9 +412,41 @@ export default function Home() {
             </label>
           ))}
         </fieldset>
-        <button className="primary" onClick={writeCaptions} disabled={captionBusy || !topic.trim() || !platforms.length}>
-          {captionBusy ? "Writing…" : captions.length ? "Rewrite captions" : "Write captions with Claude"}
-        </button>
+        {config?.captions && (
+          <button className="primary" onClick={writeCaptions} disabled={captionBusy || !topic.trim() || !platforms.length}>
+            {captionBusy
+              ? "Writing…"
+              : `${captions.length ? "Rewrite" : "Write"} captions with ${config.captions === "gemini" ? "Gemini (free)" : "Claude"}`}
+          </button>
+        )}
+        <div className="actions">
+          <button onClick={copyClaudePrompt} disabled={!topic.trim() || !platforms.length}>
+            {config?.captions ? "Or copy prompt for Claude chat" : "Copy prompt for Claude chat"}
+          </button>
+        </div>
+        {config && !config.captions && (
+          <p className="muted small">
+            No caption service is set up, so you can use your Claude subscription: copy the prompt, paste it into a Claude
+            chat, then paste Claude’s reply back here. Add a free GEMINI_API_KEY to write captions with one click.
+          </p>
+        )}
+        {pasteOpen && (
+          <div className="pastebox">
+            <p className="small">
+              {promptCopied ? "✅ Prompt copied. " : ""}
+              <a href="https://claude.ai/new" target="_blank" rel="noreferrer">Open Claude ↗</a>, paste the prompt, send it, then
+              copy Claude’s whole reply and paste it below.
+            </p>
+            <label>
+              Claude’s reply
+              <textarea rows={5} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste Claude’s reply here" />
+            </label>
+            <div className="actions">
+              <button className="primary" onClick={usePastedCaptions} disabled={!pasted.trim()}>Use these captions</button>
+              <button onClick={() => setPasteOpen(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className={`card ${media && captions.length ? "" : "dim"}`}>

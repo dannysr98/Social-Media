@@ -9,7 +9,7 @@ Instagram, Facebook, TikTok and YouTube.
 |---|---|---|
 | AI images | Cloudflare Workers AI (Flux Schnell), or Pollinations if you skip Cloudflare | **Free** (daily limits) |
 | Videos | Built in your browser from AI images and/or your own photos: zoom/pan, crossfades, on-screen text. 1080p MP4 | **Free** |
-| Captions & hashtags | Claude Haiku 5.5 | **≈ $0.0005 per post**, so $5 of credit covers thousands of posts |
+| Captions & hashtags | Google Gemini free tier, or **Copy prompt for Claude** (uses your Claude.ai subscription), or the Claude API | **Free** (Claude API optional: ≈ $0.0005 per post) |
 | Facebook & Instagram | Posted directly through Meta's Graph API | **Free** |
 | TikTok & YouTube | One tap: share sheet on your phone, or copy caption + download + open the site on a computer | **Free** |
 
@@ -19,7 +19,7 @@ until the platform reviews the app, so sharing by hand is the free way to post p
 ## Setup
 
 1. Install [Node.js](https://nodejs.org) 20 or newer.
-2. Copy `.env.example` to `.env.local` and fill in what you want (everything except the Anthropic key is optional).
+2. Copy `.env.example` to `.env.local` and fill in what you want. Everything is optional; with nothing set, the app still works using the free fallbacks.
 3. Run:
 
    ```bash
@@ -29,9 +29,15 @@ until the platform reviews the app, so sharing by hand is the free way to post p
 
    Open http://localhost:3000. Use Chrome, Edge or Safari for making videos.
 
-### Claude (captions)
-console.anthropic.com → sign up → **Billing**: add a small amount of credit → **API Keys**: create a key →
-paste into `ANTHROPIC_API_KEY`.
+### Captions
+Pick whichever suits you. You can use more than one:
+
+- **Gemini (free, one click):** go to aistudio.google.com/apikey, create a key, and paste it into `GEMINI_API_KEY`.
+- **Your Claude subscription (free, a few extra clicks):** no setup needed. Click **Copy prompt for Claude chat**,
+  paste it into a chat at claude.ai, then paste Claude's reply back into the app.
+- **Claude API (about $0.0005 per post):** go to console.anthropic.com, add a little credit, create a key, and paste it
+  into `ANTHROPIC_API_KEY`. This is billed separately from a Claude.ai subscription. If both API keys are set, Gemini is used
+  unless you set `CAPTION_PROVIDER=claude`.
 
 ### Cloudflare (free, faster, sharper AI images): optional
 1. Sign up free at dash.cloudflare.com.
@@ -94,7 +100,8 @@ Every push to `main` on GitHub redeploys the app automatically.
 - `app/page.tsx`: the interface
 - `lib/slideshow.ts`: free in-browser video maker (WebCodecs + mp4-muxer)
 - `lib/images.ts`: free image generation (Cloudflare or Pollinations)
-- `lib/claude.ts`: caption writing
+- `lib/captions.ts`: caption prompt, format and paste-back reader
+- `lib/gemini.ts`, `lib/claude.ts`: caption writing
 - `lib/meta.ts`: Facebook & Instagram posting
 - `app/api/*`: server routes that keep your keys out of the browser
 - `middleware.ts`: password protection (`APP_PASSWORD`)

@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
+    "@google/genai": "^3.6.1",
     "mp4-muxer": "^5.2.2",
     "next": "^15.5.29",
     "react": "^19.3.1",

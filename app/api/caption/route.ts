@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
-import { writeCaptions, PLATFORMS, type Platform } from "@/lib/claude";
+import { PLATFORMS, type Platform } from "@/lib/captions";
+import { claudeCaptions } from "@/lib/claude";
+import { geminiCaptions } from "@/lib/gemini";
+import { captionProvider } from "@/lib/captionProvider";
 
 export async function POST(req: Request) {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return NextResponse.json({ error: "ANTHROPIC_API_KEY is not set. Add it to .env.local and restart." }, { status: 500 });
+  const provider = captionProvider();
+  if (!provider) {
+    return NextResponse.json(
+      { error: "No caption service is set up. Add GEMINI_API_KEY (free), or use “Copy prompt for Claude”." },
+      { status: 500 },
+    );
   }
   try {
     const body = await req.json();
@@ -12,14 +19,15 @@ export async function POST(req: Request) {
     );
     if (!body.topic?.trim()) return NextResponse.json({ error: "Describe what the post is about." }, { status: 400 });
     if (!platforms.length) return NextResponse.json({ error: "Pick at least one platform." }, { status: 400 });
-    const captions = await writeCaptions({
+    const request = {
       topic: body.topic,
       tone: body.tone || "friendly",
-      mediaType: body.mediaType === "video" ? "video" : "image",
+      mediaType: body.mediaType === "video" ? ("video" as const) : ("image" as const),
       mediaPrompt: body.mediaPrompt,
       platforms,
-    });
-    return NextResponse.json({ captions });
+    };
+    const captions = provider === "gemini" ? await geminiCaptions(request) : await claudeCaptions(request);
+    return NextResponse.json({ captions: captions.filter((c) => platforms.includes(c.platform)) });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
