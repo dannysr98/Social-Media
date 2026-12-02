@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 
 export const PLATFORMS = ["instagram", "facebook", "tiktok", "youtube"] as const;
@@ -34,13 +34,11 @@ export async function writeCaptions(opts: {
   platforms: Platform[];
   mediaPrompt?: string;
 }): Promise<CaptionResult[]> {
-  const response = await client.beta.messages.parse({
-    model: "claude-opus-5-5",
+  const response = await client.messages.parse({
+    // Claude's small, low-cost model: a set of captions costs a fraction of a cent.
+    model: "claude-haiku-5-5",
     max_tokens: 16000,
-    output_config: { effort: "low", format: betaZodOutputFormat(CaptionSchema) },
-    // If the main model declines, the API retries on a fallback model in the same call.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    output_config: { effort: "low", format: zodOutputFormat(CaptionSchema) },
     system: SYSTEM,
     messages: [
       {

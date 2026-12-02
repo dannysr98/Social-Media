@@ -1,55 +1,79 @@
 # Social Studio
 
-Create AI images and videos, have Claude write captions and hashtags for each platform, and post to
-Instagram, Facebook, TikTok and YouTube from one page.
+Make AI images and short videos for free, have Claude write captions for each platform, and share them to
+Instagram, Facebook, TikTok and YouTube.
 
-| Part | Service | What it does |
+## What it costs
+
+| Part | How | Cost |
 |---|---|---|
-| Captions & hashtags | [Claude API](https://console.anthropic.com) | Writes a post for each platform in your chosen tone |
-| Images & videos | [fal.ai](https://fal.ai) | Generates media from a text prompt (Flux for images, Kling for video by default) |
-| Posting | [Ayrshare](https://www.ayrshare.com) | Publishes or schedules posts to all your connected accounts |
+| AI images | Cloudflare Workers AI (Flux Schnell), or Pollinations if you skip Cloudflare | **Free** (daily limits) |
+| Videos | Built in your browser from AI images and/or your own photos: zoom/pan, crossfades, on-screen text. 1080p MP4 | **Free** |
+| Captions & hashtags | Claude Haiku 5.5 | **≈ $0.0005 per post**, so $5 of credit covers thousands of posts |
+| Facebook & Instagram | Posted directly through Meta's Graph API | **Free** |
+| TikTok & YouTube | One tap: share sheet on your phone, or copy caption + download + open the site on a computer | **Free** |
+
+TikTok and YouTube are not posted automatically. Their APIs keep posts from unapproved apps **private**
+until the platform reviews the app, so sharing by hand is the free way to post publicly.
 
 ## Setup
 
 1. Install [Node.js](https://nodejs.org) 20 or newer.
-2. Get API keys:
-   - **Anthropic**: console.anthropic.com → API Keys
-   - **fal.ai**: fal.ai/dashboard/keys (add credits to your account)
-   - **Ayrshare**: app.ayrshare.com. Link your Instagram, Facebook, TikTok and YouTube accounts on its
-     Social Accounts page, then copy your API key. Instagram must be a Business or Creator account linked to a Facebook Page.
-3. Copy `.env.example` to `.env.local` and fill in the keys.
-4. Run it:
+2. Copy `.env.example` to `.env.local` and fill in what you want (everything except the Anthropic key is optional).
+3. Run:
 
    ```bash
    npm install
    npm run dev
    ```
 
-   Then open http://localhost:3000.
+   Open http://localhost:3000. Use Chrome, Edge or Safari for making videos.
 
-## How it works
+### Claude (captions)
+console.anthropic.com → sign up → **Billing**: add a small amount of credit → **API Keys**: create a key →
+paste into `ANTHROPIC_API_KEY`.
 
-1. **Create:** pick Image or Video, describe it, and choose a shape. Use vertical 9:16 for Reels, TikTok and Shorts.
-2. **Captions:** describe the post and its tone, and Claude writes a caption for each platform. You can edit any of them.
-3. **Publish:** post now or pick a date and time to schedule. The app asks you to confirm before anything goes out.
+### Cloudflare (free, faster, sharper AI images): optional
+1. Sign up free at dash.cloudflare.com.
+2. Open **AI → Workers AI → Use REST API**. Copy your **Account ID** and create an API token with Workers AI access.
+3. Paste into `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 
-TikTok and YouTube accept only video. Instagram and Facebook take images or video.
+Without it, the app uses Pollinations' free no-signup service. That service makes one image about every
+45 seconds, at lower resolution and with a small logo. The app waits and retries for you.
 
-## Changing the AI models
+### Facebook & Instagram direct posting: optional
+Your Instagram account must be a **Professional (Business or Creator)** account connected to a **Facebook Page**.
 
-Set `FAL_IMAGE_MODEL` / `FAL_VIDEO_MODEL` in `.env.local` to any model ID from fal.ai/models
-(for example a Veo or newer Kling model). If a model expects different inputs, adjust `startGeneration` in `lib/fal.ts`.
+1. Go to developers.facebook.com → **My Apps → Create App**. It can stay in Development mode, which is
+   enough to post to accounts you manage.
+2. Open **Tools → Graph API Explorer**, choose your app, and click **Get User Access Token** with these permissions:
+   `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`,
+   `instagram_content_publish`, `business_management`.
+3. Make the token long-lived: open **Tools → Access Token Debugger**, paste it, and click **Extend Access Token**.
+4. Back in the Explorer, with the long-lived token, run `me/accounts`. Find your Page and copy its
+   `id` → `META_PAGE_ID` and its `access_token` → `META_PAGE_TOKEN`.
+5. Run `<your page id>?fields=instagram_business_account` and copy that id → `META_IG_USER_ID`.
+6. Restart `npm run dev`. The Instagram and Facebook cards now show **Post to …** buttons.
+
+Videos post to Instagram as Reels.
+
+## Using it
+
+1. **Create:** choose **Video** or **Image**. For video, write one scene per line (and/or add your own photos),
+   reorder or redo scenes, add on-screen text, then **Make video**.
+2. **Captions:** describe the post and tone. Claude writes a version for each platform, and you can edit them.
+3. **Publish:** Facebook and Instagram post directly if set up. For the rest:
+   - **On your phone:** tap **Share to TikTok…**, pick the app, and paste the caption (already copied).
+   - **On a computer:** click **Copy caption**, **Download video**, then **Open TikTok/YouTube** and upload.
 
 ## Code map
+- `app/page.tsx`: the interface
+- `lib/slideshow.ts`: free in-browser video maker (WebCodecs + mp4-muxer)
+- `lib/images.ts`: free image generation (Cloudflare or Pollinations)
+- `lib/claude.ts`: caption writing
+- `lib/meta.ts`: Facebook & Instagram posting
+- `app/api/*`: server routes that keep your keys out of the browser
 
-- `app/page.tsx`: the whole interface
-- `lib/claude.ts`: caption writing (Claude Opus 5.5, structured JSON output)
-- `lib/fal.ts`: image and video generation (queued, polled until done)
-- `lib/ayrshare.ts`: publishing and scheduling
-- `app/api/*`: server routes that keep your API keys off the browser
-
-## Deploying
-
-Deploy to Vercel or any Node host. Set the same environment variables in its dashboard.
-There's no login yet, so **don't put it on a public URL without adding authentication**,
-because anyone who finds it could post to your accounts.
+## Safety
+There's no login, so run it on your own computer. Don't put it on a public website without adding
+authentication, because anyone could post to your Page.

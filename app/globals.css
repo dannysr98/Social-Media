@@ -43,8 +43,23 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .caption { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 16px; }
 .error { background: var(--error-bg); color: var(--error); padding: 12px 16px; border-radius: 10px; margin-top: 20px; }
 .warn { background: var(--warn-bg); padding: 10px 14px; border-radius: 8px; }
-.results { list-style: none; padding: 0; }
-.results li { padding: 6px 0; }
-.results .ok strong { color: var(--ok); }
-.results .fail strong { color: var(--error); }
 pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; background: var(--bg); padding: 8px; border-radius: 6px; }
+code { font-size: 14px; }
+.warn { margin-top: 12px; }
+.upload { font-weight: 400; color: var(--muted); }
+.upload input { background: transparent; border: 0; padding: 6px 0; }
+.scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin: 16px 0; }
+.scene { margin: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--bg); }
+.scene img, .scene .ph { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; display: block; }
+.scene.r1x1 img, .scene.r1x1 .ph { aspect-ratio: 1; }
+.scene.r16x9 img, .scene.r16x9 .ph { aspect-ratio: 16 / 9; }
+.scene .ph { display: grid; place-items: center; padding: 8px; text-align: center; font-size: 13px; color: var(--muted); }
+.scene figcaption { display: flex; align-items: center; gap: 2px; padding: 4px 6px; font-size: 13px; }
+.scene figcaption span { margin-right: auto; font-weight: 600; }
+.scene figcaption button { border: 0; background: none; color: var(--text); padding: 4px 6px; border-radius: 6px; }
+.scene figcaption button:hover:not(:disabled) { background: var(--border); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.actions .primary { width: auto; margin: 0; }
+.actions button:not(.primary), .button { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text); text-decoration: none; font-size: 15px; }
+.status { font-size: 14px; margin: 8px 0 0; }
