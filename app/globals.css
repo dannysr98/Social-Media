@@ -66,3 +66,9 @@ code { font-size: 14px; }
 .pastebox { margin-top: 16px; padding: 14px; border: 1px dashed var(--border); border-radius: 10px; }
 .pastebox p { margin: 0; }
 .pastebox a { color: var(--accent); }
+.scene video { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; display: block; }
+.scene.r1x1 video { aspect-ratio: 1; }
+.scene.r16x9 video { aspect-ratio: 16 / 9; }
+.scene .ph.busy { background-size: cover; background-position: center; position: relative; color: #fff; }
+.scene .ph.busy span { background: rgba(0,0,0,.65); padding: 6px 8px; border-radius: 6px; }
+.scene textarea.action { margin: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; font-size: 13px; padding: 6px 8px; resize: vertical; }

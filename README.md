@@ -11,6 +11,7 @@ Instagram, Facebook, TikTok and YouTube.
 |---|---|---|
 | AI images | Cloudflare Workers AI (Flux Schnell). No watermark | **Free** (daily limits) |
 | Videos | Built in your browser from AI images and/or your own photos: zoom/pan, crossfades, on-screen text. 1080p MP4 | **Free** |
+| AI live-action video | Each scene animated into a moving clip by the open LTX-Video model on Colab's free GPU | **Free** (Colab only, a few minutes per scene) |
 | Captions & hashtags | Google Gemini free tier, or **Copy prompt for Claude** (uses your Claude.ai subscription), or the Claude API | **Free** (Claude API optional: ≈ $0.0005 per post) |
 | Facebook & Instagram | Posted directly through Meta's Graph API | **Free** |
 | TikTok & YouTube | One tap: share sheet on your phone, or copy caption + download + open the site on a computer | **Free** |
@@ -70,6 +71,11 @@ Click the **Open in Colab** badge at the top, then **Runtime → Run all**. Afte
 a private link to the app. Add keys under Colab's 🔑 **Secrets** (left sidebar) using the same names as `.env.example`.
 Colab shuts down after about 90 minutes of inactivity, so use Google Cloud Run (below) for a permanent link.
 
+**Free AI live-action video:** before running, choose **Runtime → Change runtime type → T4 GPU**. The notebook then
+starts a video engine (open LTX-Video model) next to the app. In the app, pick **Motion → AI live action**, describe
+what happens in each scene, and click **Animate scenes & make video**. Each scene takes a few minutes on the free GPU,
+and quality is below paid services. This option exists only when the app runs in Colab with a GPU.
+
 ## Put it online with Google Cloud Run (free for personal use)
 
 Cloud Run's free tier (2 million requests a month) is far more than one person needs. Google asks for a card to
@@ -114,6 +120,8 @@ Every push to `main` on GitHub redeploys the app automatically.
 - `middleware.ts`: password protection (`APP_PASSWORD`)
 - `Dockerfile`: container used by Google Cloud Run
 - `colab.ipynb`: run the app on Google Colab
+- `video_engine/engine.py`: free AI video engine (LTX-Video) for Colab's GPU
+- `lib/videoEngine.ts`: connects the app to the video engine
 
 ## No watermarks
 Nothing the app makes carries a watermark or logo. Cloudflare's images come back clean, and videos are rendered

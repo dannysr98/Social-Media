@@ -28,14 +28,50 @@ async function pickEncoderConfig(aspect: Aspect): Promise<VideoEncoderConfig> {
   throw new Error("This browser can't create MP4 videos. Try the latest Chrome, Edge or Safari.");
 }
 
-/** Draw an image so it covers the frame, zoomed and panned for a slow "Ken Burns" movement. */
-function drawCover(ctx: CanvasRenderingContext2D, img: ImageBitmap, w: number, h: number, zoom: number, panX: number, panY: number) {
-  const scale = Math.max(w / img.width, h / img.height) * zoom;
-  const dw = img.width * scale;
-  const dh = img.height * scale;
-  const x = (w - dw) / 2 + panX * (dw - w) / 2;
-  const y = (h - dh) / 2 + panY * (dh - h) / 2;
-  ctx.drawImage(img, x, y, dw, dh);
+/** Draw an image or video frame so it covers the frame, zoomed and panned for a slow "Ken Burns" movement. */
+function drawCover(
+  ctx: CanvasRenderingContext2D,
+  src: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  w: number,
+  h: number,
+  zoom = 1,
+  panX = 0,
+  panY = 0,
+) {
+  const scale = Math.max(w / srcW, h / srcH) * zoom;
+  const dw = srcW * scale;
+  const dh = srcH * scale;
+  const x = (w - dw) / 2 + (panX * (dw - w)) / 2;
+  const y = (h - dh) / 2 + (panY * (dh - h)) / 2;
+  ctx.drawImage(src, x, y, dw, dh);
+}
+
+type Source =
+  | { kind: "image"; bmp: ImageBitmap; duration: number }
+  | { kind: "clip"; video: HTMLVideoElement; duration: number };
+
+async function loadClip(blob: Blob): Promise<HTMLVideoElement> {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = URL.createObjectURL(blob);
+  await new Promise<void>((resolve, reject) => {
+    video.onloadeddata = () => resolve();
+    video.onerror = () => reject(new Error("One of the animated clips couldn't be read."));
+  });
+  return video;
+}
+
+async function seek(video: HTMLVideoElement, t: number) {
+  const target = Math.max(0, Math.min(t, video.duration - 0.05));
+  if (Math.abs(video.currentTime - target) < 0.001) return;
+  await new Promise<void>((resolve) => {
+    video.addEventListener("seeked", () => resolve(), { once: true });
+    video.currentTime = target;
+  });
 }
 
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
@@ -75,18 +111,42 @@ function drawCaption(ctx: CanvasRenderingContext2D, text: string, w: number, h: 
   ctx.restore();
 }
 
-/** Turn images into an MP4 slideshow with zoom/pan, crossfades and optional on-screen text. */
+export type Scene = { image: Blob; clip?: Blob };
+
+/**
+ * Turn scenes into an MP4: still images get a slow zoom/pan, animated clips play as they are.
+ * Scenes crossfade into each other, with optional on-screen text over the whole video.
+ */
 export async function makeSlideshow(opts: {
-  images: Blob[];
+  scenes: Scene[];
   aspect: Aspect;
   secondsPerScene: number;
   text?: string;
   onProgress?: (fraction: number) => void;
 }): Promise<Blob> {
-  if (!opts.images.length) throw new Error("Add at least one scene first.");
+  if (!opts.scenes.length) throw new Error("Add at least one scene first.");
   const config = await pickEncoderConfig(opts.aspect);
   const { width: w, height: h } = config;
-  const bitmaps = await Promise.all(opts.images.map((b) => createImageBitmap(b)));
+
+  const sources: Source[] = await Promise.all(
+    opts.scenes.map(async (s): Promise<Source> => {
+      if (s.clip) {
+        const video = await loadClip(s.clip);
+        return { kind: "clip", video, duration: Math.max(video.duration, FADE * 2) };
+      }
+      return { kind: "image", bmp: await createImageBitmap(s.image), duration: opts.secondsPerScene };
+    }),
+  );
+
+  // Scenes overlap by FADE seconds so each one dissolves into the next.
+  const starts: number[] = [];
+  let t0 = 0;
+  for (const src of sources) {
+    starts.push(t0);
+    t0 += src.duration - FADE;
+  }
+  const total = t0 + FADE;
+  const frames = Math.round(total * FPS);
 
   const muxer = new Muxer({
     target: new ArrayBufferTarget(),
@@ -105,36 +165,34 @@ export async function makeSlideshow(opts: {
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
 
-  const per = opts.secondsPerScene;
-  const total = per * bitmaps.length;
-  const frames = Math.round(total * FPS);
-
-  const drawScene = (i: number, t: number) => {
-    // t: 0..1 progress through scene i (extended slightly so motion continues during the fade)
+  const drawScene = async (i: number, local: number) => {
+    const src = sources[i];
+    if (src.kind === "clip") {
+      await seek(src.video, local);
+      drawCover(ctx, src.video, src.video.videoWidth, src.video.videoHeight, w, h);
+      return;
+    }
+    const t = local / src.duration;
     const zoomIn = i % 2 === 0;
     const zoom = zoomIn ? 1 + 0.12 * t : 1.12 - 0.12 * t;
     const dir = i % 4 < 2 ? 1 : -1;
-    drawCover(ctx, bitmaps[i], w, h, zoom, dir * (t - 0.5) * 0.6, (t - 0.5) * 0.3);
+    drawCover(ctx, src.bmp, src.bmp.width, src.bmp.height, w, h, zoom, dir * (t - 0.5) * 0.6, (t - 0.5) * 0.3);
   };
 
   for (let f = 0; f < frames; f++) {
     if (encodeError) throw encodeError;
     const sec = f / FPS;
-    const i = Math.min(Math.floor(sec / per), bitmaps.length - 1);
-    const local = sec - i * per;
 
+    ctx.globalAlpha = 1;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, w, h);
-    ctx.globalAlpha = 1;
-    drawScene(i, local / (per + FADE));
-
-    // Crossfade into the next scene
-    const fadeStart = per - FADE;
-    if (i < bitmaps.length - 1 && local > fadeStart) {
-      ctx.globalAlpha = (local - fadeStart) / FADE;
-      drawScene(i + 1, (local - fadeStart) / (per + FADE));
-      ctx.globalAlpha = 1;
+    for (let i = 0; i < sources.length; i++) {
+      const local = sec - starts[i];
+      if (local < 0 || local >= sources[i].duration) continue;
+      ctx.globalAlpha = i === 0 ? 1 : Math.min(1, local / FADE);
+      await drawScene(i, local);
     }
+    ctx.globalAlpha = 1;
 
     if (opts.text?.trim()) drawCaption(ctx, opts.text.trim(), w, h, Math.min(1, sec / 0.5));
 
@@ -150,7 +208,10 @@ export async function makeSlideshow(opts: {
   await encoder.flush();
   encoder.close();
   muxer.finalize();
-  bitmaps.forEach((b) => b.close());
+  for (const src of sources) {
+    if (src.kind === "image") src.bmp.close();
+    else URL.revokeObjectURL(src.video.src);
+  }
   opts.onProgress?.(1);
   return new Blob([muxer.target.buffer], { type: "video/mp4" });
 }

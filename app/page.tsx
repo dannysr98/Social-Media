@@ -11,8 +11,18 @@ type Config = {
   directPosting: { facebook: boolean; instagram: boolean };
   imageProvider: "cloudflare" | null;
   captions: "gemini" | "claude" | null;
+  videoEngine: "ready" | "loading" | "error" | null;
 };
-type Scene = { prompt: string; blob?: Blob; url?: string; status: string };
+type Scene = {
+  prompt: string; // how the image was generated ("" for your own photos)
+  action: string; // what should happen when the scene is animated
+  blob?: Blob;
+  url?: string;
+  clip?: Blob; // animated live-action clip, when made
+  clipUrl?: string;
+  status: string;
+};
+type Motion = "zoom" | "ai";
 
 const LABEL: Record<Platform, string> = { instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", youtube: "YouTube" };
 const UPLOAD_PAGE: Record<Platform, string> = {
@@ -59,6 +69,7 @@ export default function Home() {
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [overlay, setOverlay] = useState("");
   const [secondsPerScene, setSecondsPerScene] = useState(3);
+  const [motion, setMotion] = useState<Motion>("zoom");
   const [busy, setBusy] = useState("");
   const [media, setMedia] = useState<{ blob: Blob; url: string; type: MediaType } | null>(null);
 
@@ -78,6 +89,15 @@ export default function Home() {
   useEffect(() => {
     fetch("/api/config").then((r) => r.json()).then(setConfig).catch(() => {});
   }, []);
+
+  // While the AI video engine is starting up in Colab, check again every 15 seconds.
+  useEffect(() => {
+    if (config?.videoEngine !== "loading") return;
+    const timer = setTimeout(() => {
+      fetch("/api/config").then((r) => r.json()).then(setConfig).catch(() => {});
+    }, 15000);
+    return () => clearTimeout(timer);
+  }, [config]);
 
   function setFinalMedia(blob: Blob, type: MediaType) {
     if (media) URL.revokeObjectURL(media.url);
@@ -109,7 +129,7 @@ export default function Home() {
   async function generateScenes() {
     setError("");
     const prompts = prompt.split("\n").map((p) => p.trim()).filter(Boolean).slice(0, 6);
-    const fresh: Scene[] = prompts.map((p) => ({ prompt: p, status: "Waiting…" }));
+    const fresh: Scene[] = prompts.map((p) => ({ prompt: p, action: p, status: "Waiting…" }));
     // Keep any uploaded photos already in the list
     const uploaded = scenes.filter((s) => s.blob && !s.prompt);
     const all = [...uploaded, ...fresh];
@@ -127,7 +147,7 @@ export default function Home() {
         const blob = await fetchImage(list[i].prompt, aspect, (s) =>
           updateScene(i, { status: `Busy, retrying in ${s}s…` }),
         );
-        updateScene(i, { blob, url: URL.createObjectURL(blob), status: "" });
+        updateScene(i, { blob, url: URL.createObjectURL(blob), clip: undefined, clipUrl: undefined, status: "" });
       }
     } catch (e) {
       setError((e as Error).message);
@@ -140,9 +160,9 @@ export default function Home() {
     if (!files) return;
     const added = Array.from(files)
       .filter((f) => f.type.startsWith("image/"))
-      .map((f) => ({ prompt: "", blob: f, url: URL.createObjectURL(f), status: "" }));
+      .map((f): Scene => ({ prompt: "", action: "", blob: f, url: URL.createObjectURL(f), status: "" }));
     if (mediaType === "image" && added[0]) {
-      setFinalMedia(added[0].blob, "image");
+      setFinalMedia(added[0].blob!, "image");
       return;
     }
     setScenes((ss) => [...ss, ...added].slice(0, 10));
@@ -158,13 +178,57 @@ export default function Home() {
     });
   }
 
+  /** Animate one scene into a live-action clip on the free Colab GPU, showing progress on its thumbnail. */
+  async function animateScene(i: number, scene: Scene): Promise<Blob> {
+    const form = new FormData();
+    form.append("image", scene.blob!);
+    form.append("prompt", scene.action.trim());
+    form.append("aspect", aspect);
+    form.append("seconds", String(secondsPerScene));
+    updateScene(i, { status: "Starting…" });
+    const start = await fetch("/api/animate", { method: "POST", body: form });
+    const started = await start.json();
+    if (!start.ok) throw new Error(started.error);
+    const t0 = Date.now();
+    for (;;) {
+      await sleep(3000);
+      const res = await fetch(`/api/animate/${started.id}`);
+      const job = await res.json();
+      if (!res.ok || job.status === "error") throw new Error(`Scene ${i + 1}: ${job.error || "animation failed"}`);
+      const elapsed = Math.round((Date.now() - t0) / 1000);
+      const clock = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
+      if (job.status === "queued") updateScene(i, { status: `Waiting for GPU${job.ahead ? ` (${job.ahead} ahead)` : ""}… ${clock}` });
+      if (job.status === "running") updateScene(i, { status: `Animating ${Math.round((job.step / job.steps) * 100)}%… ${clock}` });
+      if (job.status === "done") {
+        const clip = await (await fetch(`/api/animate/${started.id}?video=1`)).blob();
+        updateScene(i, { clip, clipUrl: URL.createObjectURL(clip), status: "" });
+        return clip;
+      }
+    }
+  }
+
   async function buildVideo() {
     setError("");
-    const ready = scenes.filter((s) => s.blob).map((s) => s.blob!);
+    const list = scenes.filter((s) => s.blob);
+    if (motion === "ai") {
+      const missing = list.findIndex((s) => !s.clip && !s.action.trim());
+      if (missing >= 0) {
+        setError(`Describe what happens in scene ${scenes.indexOf(list[missing]) + 1} so it can be animated.`);
+        return;
+      }
+    }
     try {
+      if (motion === "ai") {
+        for (const s of list) {
+          if (s.clip) continue;
+          const i = scenes.indexOf(s);
+          setBusy(`Animating scene ${i + 1} of ${scenes.length}…`);
+          s.clip = await animateScene(i, s);
+        }
+      }
       setBusy("Making video… 0%");
       const blob = await makeSlideshow({
-        images: ready,
+        scenes: list.map((s) => ({ image: s.blob!, clip: motion === "ai" ? s.clip : undefined })),
         aspect,
         secondsPerScene,
         text: overlay,
@@ -349,7 +413,25 @@ export default function Home() {
               <div className="scenes">
                 {scenes.map((s, i) => (
                   <figure key={i} className={`scene r${aspect.replace(":", "x")}`}>
-                    {s.url ? <img src={s.url} alt={s.prompt || "Your photo"} /> : <div className="ph">{s.status}</div>}
+                    {s.status && s.url ? (
+                      <div className="ph busy" style={{ backgroundImage: `url(${s.url})` }}><span>{s.status}</span></div>
+                    ) : motion === "ai" && s.clipUrl ? (
+                      <video src={s.clipUrl} autoPlay muted loop playsInline />
+                    ) : s.url ? (
+                      <img src={s.url} alt={s.prompt || "Your photo"} />
+                    ) : (
+                      <div className="ph">{s.status}</div>
+                    )}
+                    {motion === "ai" && s.url && (
+                      <textarea
+                        className="action"
+                        rows={2}
+                        value={s.action}
+                        disabled={working}
+                        placeholder="What happens? e.g. she smiles"
+                        onChange={(e) => updateScene(i, { action: e.target.value, clip: undefined, clipUrl: undefined })}
+                      />
+                    )}
                     <figcaption>
                       <span>{i + 1}</span>
                       <button onClick={() => moveScene(i, -1)} disabled={working || i === 0} aria-label="Move earlier">←</button>
@@ -370,15 +452,40 @@ export default function Home() {
                   On-screen text (optional)
                   <input value={overlay} onChange={(e) => setOverlay(e.target.value)} placeholder="New fall menu, this Friday ☕" />
                 </label>
+                {config?.videoEngine && (
+                  <fieldset>
+                    <legend>Motion</legend>
+                    <label className="check">
+                      <input type="radio" name="motion" checked={motion === "zoom"} onChange={() => setMotion("zoom")} disabled={working} />
+                      Zoom &amp; pan (instant)
+                    </label>
+                    <label className="check">
+                      <input type="radio" name="motion" checked={motion === "ai"} onChange={() => setMotion("ai")} disabled={working} />
+                      AI live action (free, a few minutes per scene)
+                    </label>
+                    {motion === "ai" && config.videoEngine === "loading" && (
+                      <p className="muted small">The AI video engine is still starting up in Colab. You can start anyway; scenes wait in line.</p>
+                    )}
+                    {motion === "ai" && config.videoEngine === "error" && (
+                      <p className="warn small">The AI video engine isn’t running. Check the video engine cell in the Colab notebook.</p>
+                    )}
+                    {motion === "ai" && (
+                      <p className="muted small">Each scene becomes a short moving clip. Describe what happens under each scene, then make the video. Changing a description redoes only that scene.</p>
+                    )}
+                  </fieldset>
+                )}
                 <label>
                   Seconds per scene
-                  <select value={secondsPerScene} onChange={(e) => setSecondsPerScene(Number(e.target.value))}>
+                  <select value={secondsPerScene} onChange={(e) => {
+                    setSecondsPerScene(Number(e.target.value));
+                    setScenes((ss) => ss.map((sc) => ({ ...sc, clip: undefined, clipUrl: undefined })));
+                  }}>
                     {[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} seconds</option>)}
                   </select>
                 </label>
                 {canMakeVideo() ? (
                   <button className="primary" onClick={buildVideo} disabled={working}>
-                    {busy || `Make ${readyScenes * secondsPerScene}-second video`}
+                    {busy || (motion === "ai" ? "Animate scenes & make video" : `Make ${readyScenes * secondsPerScene}-second video`)}
                   </button>
                 ) : (
                   <p className="warn">This browser can’t create videos. Please use the latest Chrome, Edge or Safari.</p>
