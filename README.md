@@ -1,5 +1,7 @@
 # Social Studio
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dannysr98/Social-Media/blob/main/colab.ipynb)
+
 Make AI images and short videos for free, have Claude write captions for each platform, and share them to
 Instagram, Facebook, TikTok and YouTube.
 
@@ -62,6 +64,12 @@ Your Instagram account must be a **Professional (Business or Creator)** account 
 
 Videos post to Instagram as Reels.
 
+## Try it on Google Colab (no install)
+
+Click the **Open in Colab** badge at the top, then **Runtime → Run all**. After 2–3 minutes the last cell prints
+a private link to the app. Add keys under Colab's 🔑 **Secrets** (left sidebar) using the same names as `.env.example`.
+Colab shuts down after about 90 minutes of inactivity, so use Google Cloud Run (below) for a permanent link.
+
 ## Put it online with Google Cloud Run (free for personal use)
 
 Cloud Run's free tier (2 million requests a month) is far more than one person needs. Google asks for a card to
@@ -105,6 +113,7 @@ Every push to `main` on GitHub redeploys the app automatically.
 - `app/api/*`: server routes that keep your keys out of the browser
 - `middleware.ts`: password protection (`APP_PASSWORD`)
 - `Dockerfile`: container used by Google Cloud Run
+- `colab.ipynb`: run the app on Google Colab
 
 ## No watermarks
 Nothing the app makes carries a watermark or logo. Cloudflare's images come back clean, and videos are rendered
