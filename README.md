@@ -7,7 +7,7 @@ Instagram, Facebook, TikTok and YouTube.
 
 | Part | How | Cost |
 |---|---|---|
-| AI images | Cloudflare Workers AI (Flux Schnell), or Pollinations if you skip Cloudflare | **Free** (daily limits) |
+| AI images | Cloudflare Workers AI (Flux Schnell). No watermark | **Free** (daily limits) |
 | Videos | Built in your browser from AI images and/or your own photos: zoom/pan, crossfades, on-screen text. 1080p MP4 | **Free** |
 | Captions & hashtags | Google Gemini free tier, or **Copy prompt for Claude** (uses your Claude.ai subscription), or the Claude API | **Free** (Claude API optional: ≈ $0.0005 per post) |
 | Facebook & Instagram | Posted directly through Meta's Graph API | **Free** |
@@ -39,13 +39,12 @@ Pick whichever suits you. You can use more than one:
   into `ANTHROPIC_API_KEY`. This is billed separately from a Claude.ai subscription. If both API keys are set, Gemini is used
   unless you set `CAPTION_PROVIDER=claude`.
 
-### Cloudflare (free, faster, sharper AI images): optional
+### Cloudflare (free AI images)
 1. Sign up free at dash.cloudflare.com.
 2. Open **AI → Workers AI → Use REST API**. Copy your **Account ID** and create an API token with Workers AI access.
 3. Paste into `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 
-Without it, the app uses Pollinations' free no-signup service. That service makes one image about every
-45 seconds, at lower resolution and with a small logo. The app waits and retries for you.
+Without it, AI image generation is turned off, but you can still build videos and posts from your own photos.
 
 ### Facebook & Instagram direct posting: optional
 Your Instagram account must be a **Professional (Business or Creator)** account connected to a **Facebook Page**.
@@ -99,13 +98,21 @@ Every push to `main` on GitHub redeploys the app automatically.
 ## Code map
 - `app/page.tsx`: the interface
 - `lib/slideshow.ts`: free in-browser video maker (WebCodecs + mp4-muxer)
-- `lib/images.ts`: free image generation (Cloudflare or Pollinations)
+- `lib/images.ts`: free image generation (Cloudflare)
 - `lib/captions.ts`: caption prompt, format and paste-back reader
 - `lib/gemini.ts`, `lib/claude.ts`: caption writing
 - `lib/meta.ts`: Facebook & Instagram posting
 - `app/api/*`: server routes that keep your keys out of the browser
 - `middleware.ts`: password protection (`APP_PASSWORD`)
 - `Dockerfile`: container used by Google Cloud Run
+
+## No watermarks
+Nothing the app makes carries a watermark or logo. Cloudflare's images come back clean, and videos are rendered
+fresh in your browser. Captions never mention how the content was made.
+
+Instagram, Facebook, TikTok and YouTube ask you to label **realistic** AI-generated images and video (for example,
+lifelike people or events that didn't happen). Stylized, illustrative or obviously artistic content generally
+doesn't need a label. Check each platform's current rules. Skipping a required label can get a post removed.
 
 ## Safety
 Set `APP_PASSWORD` whenever the app is reachable from the internet. Your browser then asks for it before showing

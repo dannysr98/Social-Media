@@ -154,3 +154,24 @@ export async function makeSlideshow(opts: {
   opts.onProgress?.(1);
   return new Blob([muxer.target.buffer], { type: "video/mp4" });
 }
+
+/** Crop an image to the chosen shape (center crop), returning a high-quality JPEG. */
+export async function cropToAspect(image: Blob, aspect: Aspect): Promise<Blob> {
+  const bmp = await createImageBitmap(image);
+  const [rw, rh] = aspect.split(":").map(Number);
+  const target = rw / rh;
+  let w = bmp.width;
+  let h = Math.round(w / target);
+  if (h > bmp.height) {
+    h = bmp.height;
+    w = Math.round(h * target);
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext("2d")!.drawImage(bmp, (bmp.width - w) / 2, (bmp.height - h) / 2, w, h, 0, 0, w, h);
+  bmp.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't prepare the image."))), "image/jpeg", 0.95),
+  );
+}

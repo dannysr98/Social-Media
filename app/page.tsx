@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { makeSlideshow, canMakeVideo, type Aspect } from "@/lib/slideshow";
+import { makeSlideshow, canMakeVideo, cropToAspect, type Aspect } from "@/lib/slideshow";
 import { chatPrompt, parsePastedCaptions } from "@/lib/captions";
 
 type MediaType = "image" | "video";
@@ -9,7 +9,7 @@ type Platform = "instagram" | "facebook" | "tiktok" | "youtube";
 type Caption = { platform: Platform; title: string; caption: string; hashtags: string[] };
 type Config = {
   directPosting: { facebook: boolean; instagram: boolean };
-  imageProvider: "cloudflare" | "pollinations";
+  imageProvider: "cloudflare" | null;
   captions: "gemini" | "claude" | null;
 };
 type Scene = { prompt: string; blob?: Blob; url?: string; status: string };
@@ -45,7 +45,7 @@ async function fetchImage(prompt: string, aspect: Aspect, onWait: (s: number) =>
     }
     throw new Error(json.error || `Image generation failed (${res.status})`);
   }
-  throw new Error("The free image service stayed busy. Please try again in a few minutes.");
+  throw new Error("The image service stayed busy. Please try again in a few minutes.");
 }
 
 export default function Home() {
@@ -94,7 +94,8 @@ export default function Home() {
     setError("");
     setBusy("Generating image…");
     try {
-      const blob = await fetchImage(prompt, aspect, (s) => setBusy(`Free service is busy, retrying in ${s}s…`));
+      const raw = await fetchImage(prompt, aspect, (s) => setBusy(`Image service is busy, retrying in ${s}s…`));
+      const blob = await cropToAspect(raw, aspect);
       setFinalMedia(blob, "image");
       if (!topic) setTopic(prompt);
     } catch (e) {
@@ -124,7 +125,7 @@ export default function Home() {
         if (only !== undefined && i !== only) continue;
         updateScene(i, { status: "Generating…" });
         const blob = await fetchImage(list[i].prompt, aspect, (s) =>
-          updateScene(i, { status: `Free service busy, retrying in ${s}s…` }),
+          updateScene(i, { status: `Busy, retrying in ${s}s…` }),
         );
         updateScene(i, { blob, url: URL.createObjectURL(blob), status: "" });
       }
@@ -310,6 +311,12 @@ export default function Home() {
           </select>
         </label>
 
+        {config && !config.imageProvider && (
+          <p className="warn small">
+            AI images need free Cloudflare keys (see the README). Until then, you can still use your own photos.
+          </p>
+        )}
+
         {mediaType === "image" ? (
           <>
             <label>
@@ -317,7 +324,7 @@ export default function Home() {
               <textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)}
                 placeholder="A cozy coffee shop at sunrise, steam rising from a latte, warm cinematic light" />
             </label>
-            <button className="primary" onClick={generateSingleImage} disabled={working || !prompt.trim()}>
+            <button className="primary" onClick={generateSingleImage} disabled={working || !prompt.trim() || !config?.imageProvider}>
               {busy || (media?.type === "image" ? "Generate another" : "Generate image")}
             </button>
             <label className="upload">or use your own photo
@@ -331,15 +338,12 @@ export default function Home() {
               <textarea rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)}
                 placeholder={"Barista pouring latte art, close up\nSunlight through a café window\nFriends laughing over coffee"} />
             </label>
-            <button className="primary" onClick={generateScenes} disabled={working || !prompt.trim()}>
+            <button className="primary" onClick={generateScenes} disabled={working || !prompt.trim() || !config?.imageProvider}>
               {scenes.some((s) => s.prompt) ? "Generate new scenes" : "Generate scenes"}
             </button>
             <label className="upload">and/or add your own photos
               <input type="file" accept="image/*" multiple onChange={(e) => addPhotos(e.target.files)} />
             </label>
-            {config?.imageProvider === "pollinations" && (
-              <p className="muted small">Using the no-signup image service, which makes one image about every 45 seconds. Set up the free Cloudflare option in the README for faster, sharper images.</p>
-            )}
 
             {scenes.length > 0 && (
               <div className="scenes">
